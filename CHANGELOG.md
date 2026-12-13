@@ -2,6 +2,12 @@
 
 All notable changes to `mcp-gate` will be documented in this file.
 
+## [0.1.1] - 2026-12-13
+
+### Changed
+- Published scoped package `@onlineopti/mcp-gate` via npm OIDC Trusted Publishing with SLSA v1 provenance attestation and GitHub Release `v0.1.1`.
+- Pinned the GitHub Action workflow example in `README.md` to `onlineopti/mcp-gate@v0.1.1`.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added
