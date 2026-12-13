@@ -53,7 +53,7 @@ inputs:
     required: false
     default: '22'
   mcp-gate-version:
-    description: 'npm version or tag of mcp-gate to execute'
+    description: 'npm version or tag of @onlineopti/mcp-gate to execute'
     required: false
     default: 'latest'
 
@@ -108,7 +108,7 @@ runs:
 
         SUMMARY_FILE="${RUNNER_TEMP}/mcp-gate-summary.md"
         set +e
-        npx --yes "mcp-gate@${INPUT_PKG_VERSION}" "${ARGS[@]}" --format markdown --output "$SUMMARY_FILE"
+        npx --yes "@onlineopti/mcp-gate@${INPUT_PKG_VERSION}" "${ARGS[@]}" --format markdown --output "$SUMMARY_FILE"
         EXIT_CODE=$?
         set -e
 
@@ -118,7 +118,7 @@ runs:
 
         if [[ -n "$INPUT_SARIF_FILE" ]]; then
           set +e
-          npx --yes "mcp-gate@${INPUT_PKG_VERSION}" "${ARGS[@]}" --format sarif --output "$INPUT_SARIF_FILE"
+          npx --yes "@onlineopti/mcp-gate@${INPUT_PKG_VERSION}" "${ARGS[@]}" --format sarif --output "$INPUT_SARIF_FILE"
           set -e
           echo "sarif-file=$INPUT_SARIF_FILE" >> "$GITHUB_OUTPUT"
         fi

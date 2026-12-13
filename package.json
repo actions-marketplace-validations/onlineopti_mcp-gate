@@ -1,8 +1,11 @@
 {
-  "name": "mcp-gate",
+  "name": "@onlineopti/mcp-gate",
   "version": "0.1.0",
   "description": "CI quality gate for MCP servers: stdio hygiene, cross-LLM tool schema lint, context-window token budgets, and live smoke tests.",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "author": "onlineopti",
   "repository": {
     "type": "git",

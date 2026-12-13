@@ -11,7 +11,7 @@ A clear description of what happened vs. what you expected.
 ## Reproduction
 Command or minimal schema/server configuration:
 ```bash
-npx mcp-gate ...
+npx @onlineopti/mcp-gate ...
 ```
 
 ## Environment

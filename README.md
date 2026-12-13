@@ -20,19 +20,19 @@ Requires **Node.js >= 20**.
 
 ```bash
 # Audit a local stdio MCP server
-npx mcp-gate --stdio "node ./dist/server.js"
+npx @onlineopti/mcp-gate --stdio "node ./dist/server.js"
 
 # Audit a Streamable HTTP / SSE MCP endpoint with custom auth header
-npx mcp-gate --http https://example.com/mcp --header "Authorization: Bearer $MCP_TOKEN"
+npx @onlineopti/mcp-gate --http https://example.com/mcp --header "Authorization: Bearer $MCP_TOKEN"
 
 # Audit an entire Claude Code / Cursor .mcp.json file with a 6,000-token budget
-npx mcp-gate --config .mcp.json --max-tokens 6000 --check-determinism
+npx @onlineopti/mcp-gate --config .mcp.json --max-tokens 6000 --check-determinism
 
 # Audit an exported tools/list JSON snapshot offline
-npx mcp-gate --schema ./tools.json
+npx @onlineopti/mcp-gate --schema ./tools.json
 
 # Emit SARIF v2.1.0 for GitHub Code Scanning
-npx mcp-gate --stdio "node ./dist/server.js" --format sarif --output mcp-gate.sarif
+npx @onlineopti/mcp-gate --stdio "node ./dist/server.js" --format sarif --output mcp-gate.sarif
 ```
 
 ## Example Output
@@ -154,7 +154,7 @@ Create an `mcp-gate.json` file to configure servers, custom rule severities, tok
 Run with:
 
 ```bash
-npx mcp-gate --gate mcp-gate.json
+npx @onlineopti/mcp-gate --gate mcp-gate.json
 ```
 
 ## CLI Options
@@ -209,7 +209,7 @@ Exit codes: `0` pass, `1` gate violation or smoke test failure, `2` invalid CLI 
 ## Programmatic API
 
 ```ts
-import { auditServer, auditSchema, formatMarkdownReport } from 'mcp-gate';
+import { auditServer, auditSchema, formatMarkdownReport } from '@onlineopti/mcp-gate';
 
 const report = await auditServer(
   {
