@@ -1,4 +1,4 @@
-name: 'mcp-gate'
+name: 'MCP Gate CI'
 description: 'CI quality gate for MCP servers: stdio hygiene, cross-LLM schema lint, token budgets, and live smoke tests'
 author: 'onlineopti'
 

@@ -2,6 +2,11 @@
 
 All notable changes to `mcp-gate` will be documented in this file.
 
+## [0.1.2] - 2026-12-15
+
+### Changed
+- Renamed the GitHub Action in `action.yml` to `'MCP Gate CI'` (unique GitHub Marketplace slug `mcp-gate-ci`) and pinned the `README.md` example to `onlineopti/mcp-gate@v0.1.2`.
+
 ## [0.1.1] - 2026-12-13
 
 ### Changed

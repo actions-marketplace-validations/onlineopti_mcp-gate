@@ -99,7 +99,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm ci && npm run build
 
-      - uses: onlineopti/mcp-gate@v0.1.1
+      - uses: onlineopti/mcp-gate@v0.1.2
         with:
           stdio: "node dist/server.js"
           max-tokens: "4000"
