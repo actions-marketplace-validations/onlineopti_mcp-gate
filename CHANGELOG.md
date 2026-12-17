@@ -2,6 +2,15 @@
 
 All notable changes to `mcp-gate` will be documented in this file.
 
+## [0.2.0] - 2026-12-17
+
+### Added
+- **MCP `outputSchema` Validation & Token Accounting:** Added optional `title` and `outputSchema` support on `McpTool`, included `outputSchema` definitions in per-tool and total token budgets, and added 4 built-in rules (`schema/output-not-object`, `schema/output-unresolved-ref`, `schema/output-required-not-in-properties`, `schema/output-array-missing-items`) sharing a unified recursive schema walker.
+- **`--list-rules` CLI Flag:** Added `--list-rules` (with `--format pretty` or `--format json`) to inspect all 25 built-in rules without requiring a live server target.
+
+### Changed
+- Added `timeout-minutes: 10` to the `CI` GitHub Actions `verify` matrix job and pinned the `README.md` Action example to `onlineopti/mcp-gate@v0.2.0`.
+
 ## [0.1.2] - 2026-12-15
 
 ### Changed

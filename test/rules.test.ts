@@ -32,10 +32,10 @@ function makeCleanTool(overrides?: Partial<McpTool>): McpTool {
 }
 
 describe('RULE_CATALOG and lintTools', () => {
-  it('registers all 21 documented rules', () => {
-    expect(RULE_CATALOG).toHaveLength(21);
+  it('registers all 25 documented rules', () => {
+    expect(RULE_CATALOG).toHaveLength(25);
     const ids = new Set(RULE_CATALOG.map((r) => r.id));
-    expect(ids.size).toBe(21);
+    expect(ids.size).toBe(25);
   });
 
   it('produces zero diagnostics on a clean tool', () => {
@@ -224,5 +224,47 @@ describe('RULE_CATALOG and lintTools', () => {
     expect(
       resolveRuleSeverity('stdio/stdout-pollution', { 'stdio/stdout-pollution': 'warn' }),
     ).toBe('warn');
+  });
+
+  it('validates outputSchema rules when outputSchema is provided and passes clean objects', () => {
+    const cleanOutputTool = makeCleanTool({
+      name: 'clean_with_output',
+      title: 'Clean Tool',
+      outputSchema: {
+        type: 'object',
+        $defs: {
+          Item: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+            },
+            required: ['id'],
+          },
+        },
+        properties: {
+          items: { type: 'array', items: { $ref: '#/$defs/Item' } },
+        },
+        required: ['items'],
+      },
+    });
+    expect(auditSchema([cleanOutputTool]).passed).toBe(true);
+
+    const badOutputTool = makeCleanTool({
+      name: 'broken_output',
+      outputSchema: {
+        type: 'array',
+        properties: {
+          tags: { type: 'array' },
+          badRef: { $ref: '#/definitions/MissingOutput' },
+        },
+        required: ['missingOutputKey'],
+      },
+    });
+    const ruleIds = auditSchema([badOutputTool]).servers[0]?.diagnostics.map((d) => d.ruleId) ?? [];
+    expect(ruleIds).toContain('schema/output-not-object');
+    expect(ruleIds).toContain('schema/output-array-missing-items');
+    expect(ruleIds).toContain('schema/output-unresolved-ref');
+    expect(ruleIds).toContain('schema/output-required-not-in-properties');
+    expect(ruleIds).not.toContain('quality/missing-param-description');
   });
 });

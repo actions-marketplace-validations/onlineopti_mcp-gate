@@ -10,8 +10,10 @@ export interface McpToolAnnotations {
 
 export interface McpTool {
   name: string;
+  title?: string;
   description?: string;
   inputSchema?: JsonSchema;
+  outputSchema?: JsonSchema;
   annotations?: McpToolAnnotations;
   [key: string]: unknown;
 }
