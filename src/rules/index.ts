@@ -101,6 +101,30 @@ export const RULE_CATALOG: readonly RuleDefinition[] = [
     summary: 'Empty "enum" array makes parameter unsatisfiable.',
   },
   {
+    id: 'schema/output-not-object',
+    category: 'schema',
+    defaultSeverity: 'error',
+    summary: 'Tool outputSchema root must specify "type": "object".',
+  },
+  {
+    id: 'schema/output-unresolved-ref',
+    category: 'schema',
+    defaultSeverity: 'error',
+    summary: 'External or unresolvable $ref JSON Pointer found in outputSchema.',
+  },
+  {
+    id: 'schema/output-required-not-in-properties',
+    category: 'schema',
+    defaultSeverity: 'error',
+    summary: 'outputSchema lists keys in "required" that do not exist in "properties".',
+  },
+  {
+    id: 'schema/output-array-missing-items',
+    category: 'schema',
+    defaultSeverity: 'error',
+    summary: 'Array schema in outputSchema must define "items".',
+  },
+  {
     id: 'quality/missing-description',
     category: 'quality',
     defaultSeverity: 'warn',
@@ -266,6 +290,163 @@ function isArrayType(typeValue: unknown): boolean {
   return Array.isArray(typeValue) && typeValue.includes('array');
 }
 
+interface SchemaWalkRules {
+  unresolvedRef: string;
+  unsupportedKeywords?: string;
+  emptyEnum?: string;
+  arrayMissingItems: string;
+  requiredNotInProperties: string;
+  checkParamDescriptions: boolean;
+}
+
+const INPUT_SCHEMA_RULES: SchemaWalkRules = {
+  unresolvedRef: 'schema/unresolved-ref',
+  unsupportedKeywords: 'schema/unsupported-keywords',
+  emptyEnum: 'schema/empty-enum',
+  arrayMissingItems: 'schema/array-missing-items',
+  requiredNotInProperties: 'schema/required-not-in-properties',
+  checkParamDescriptions: true,
+};
+
+const OUTPUT_SCHEMA_RULES: SchemaWalkRules = {
+  unresolvedRef: 'schema/output-unresolved-ref',
+  arrayMissingItems: 'schema/output-array-missing-items',
+  requiredNotInProperties: 'schema/output-required-not-in-properties',
+  checkParamDescriptions: false,
+};
+
+type PushDiagnostic = (
+  ruleId: string,
+  message: string,
+  extra?: { tool?: string; path?: string; detail?: string; fallbackSeverity?: Severity },
+) => void;
+
+function validateSchemaTree(
+  rootSchema: JsonSchema,
+  rootPath: string,
+  toolName: string,
+  walkRules: SchemaWalkRules,
+  push: PushDiagnostic,
+): void {
+  const visited = new WeakSet<object>();
+
+  const walk = (node: unknown, path: string, isPropertyNode: boolean): void => {
+    if (!isRecord(node) || visited.has(node)) {
+      return;
+    }
+    visited.add(node);
+
+    if (typeof node.$ref === 'string' && !resolveJsonPointer(rootSchema, node.$ref)) {
+      push(walkRules.unresolvedRef, `Unresolved or external $ref "${node.$ref}".`, {
+        tool: toolName,
+        path: `${path}.$ref`,
+      });
+    }
+
+    if (walkRules.unsupportedKeywords) {
+      for (const kw of UNSUPPORTED_KEYWORDS) {
+        if (Object.hasOwn(node, kw) && node[kw] !== undefined) {
+          push(
+            walkRules.unsupportedKeywords,
+            `Unsupported JSON Schema keyword "${kw}" may be rejected or ignored by LLM providers.`,
+            { tool: toolName, path: `${path}.${kw}` },
+          );
+        }
+      }
+    }
+
+    if (walkRules.emptyEnum && Array.isArray(node.enum) && node.enum.length === 0) {
+      push(walkRules.emptyEnum, 'Schema defines an empty "enum" array.', {
+        tool: toolName,
+        path: `${path}.enum`,
+      });
+    }
+
+    if (
+      isArrayType(node.type) &&
+      (node.items === undefined || node.items === null || typeof node.items !== 'object')
+    ) {
+      push(walkRules.arrayMissingItems, 'Array schema must define "items".', {
+        tool: toolName,
+        path: `${path}.items`,
+      });
+    }
+
+    const props = isRecord(node.properties) ? node.properties : undefined;
+    if (Array.isArray(node.required)) {
+      for (const reqKey of node.required) {
+        if (typeof reqKey === 'string' && (!props || !Object.hasOwn(props, reqKey))) {
+          push(
+            walkRules.requiredNotInProperties,
+            `Required property "${reqKey}" is not declared in "properties".`,
+            { tool: toolName, path: `${path}.required` },
+          );
+        }
+      }
+    }
+
+    if (typeof node.description === 'string') {
+      const paramInjection = detectPromptInjection(node.description);
+      if (paramInjection) {
+        push(
+          'quality/prompt-injection-pattern',
+          `Schema description at "${path}" contains ${paramInjection}.`,
+          { tool: toolName, path: `${path}.description` },
+        );
+      }
+    } else if (walkRules.checkParamDescriptions && isPropertyNode) {
+      push('quality/missing-param-description', `Parameter at "${path}" lacks a description.`, {
+        tool: toolName,
+        path: `${path}.description`,
+      });
+    }
+
+    if (props) {
+      for (const [propName, propSchema] of Object.entries(props)) {
+        walk(propSchema, `${path}.properties.${propName}`, true);
+      }
+    }
+
+    if (isRecord(node.additionalProperties)) {
+      walk(node.additionalProperties, `${path}.additionalProperties`, false);
+    }
+
+    if (isRecord(node.items)) {
+      walk(node.items, `${path}.items`, false);
+    } else if (Array.isArray(node.items)) {
+      node.items.forEach((item, idx) => {
+        walk(item, `${path}.items[${idx}]`, false);
+      });
+    }
+
+    if (Array.isArray(node.prefixItems)) {
+      node.prefixItems.forEach((item, idx) => {
+        walk(item, `${path}.prefixItems[${idx}]`, false);
+      });
+    }
+
+    for (const combinator of ['oneOf', 'anyOf', 'allOf'] as const) {
+      const list = node[combinator];
+      if (Array.isArray(list)) {
+        list.forEach((sub, idx) => {
+          walk(sub, `${path}.${combinator}[${idx}]`, false);
+        });
+      }
+    }
+
+    for (const defKey of ['$defs', 'definitions'] as const) {
+      const defs = node[defKey];
+      if (isRecord(defs)) {
+        for (const [defName, defSchema] of Object.entries(defs)) {
+          walk(defSchema, `${path}.${defKey}.${defName}`, false);
+        }
+      }
+    }
+  };
+
+  walk(rootSchema, rootPath, false);
+}
+
 export function lintTools(
   tools: McpTool[],
   budget: TokenBudgetReport,
@@ -353,152 +534,51 @@ export function lintTools(
         tool: toolName,
         path: 'inputSchema',
       });
-      continue;
-    }
-
-    const rootSchema = tool.inputSchema;
-
-    if (
-      Array.isArray(rootSchema.oneOf) ||
-      Array.isArray(rootSchema.anyOf) ||
-      Array.isArray(rootSchema.allOf)
-    ) {
-      push(
-        'schema/root-combinator',
-        `Tool "${toolName}" uses top-level oneOf/anyOf/allOf, which Anthropic/OpenAI/Gemini reject.`,
-        { tool: toolName, path: 'inputSchema' },
-      );
-    }
-
-    if (rootSchema.type !== 'object') {
-      push(
-        'schema/root-not-object',
-        `Tool "${toolName}" inputSchema root must have "type": "object" (found ${JSON.stringify(rootSchema.type ?? null)}).`,
-        { tool: toolName, path: 'inputSchema.type' },
-      );
-    }
-
-    // Recursive schema traversal
-    const visited = new WeakSet<object>();
-
-    const walkSchema = (node: unknown, path: string, isPropertyNode: boolean): void => {
-      if (!isRecord(node)) {
-        return;
-      }
-      if (visited.has(node)) {
-        return;
-      }
-      visited.add(node);
-
-      if (typeof node.$ref === 'string') {
-        if (!resolveJsonPointer(rootSchema, node.$ref)) {
-          push('schema/unresolved-ref', `Unresolved or external $ref "${node.$ref}".`, {
-            tool: toolName,
-            path: `${path}.$ref`,
-          });
-        }
-      }
-
-      for (const kw of UNSUPPORTED_KEYWORDS) {
-        if (Object.hasOwn(node, kw) && node[kw] !== undefined) {
-          push(
-            'schema/unsupported-keywords',
-            `Unsupported JSON Schema keyword "${kw}" may be rejected or ignored by LLM providers.`,
-            { tool: toolName, path: `${path}.${kw}` },
-          );
-        }
-      }
-
-      if (Array.isArray(node.enum) && node.enum.length === 0) {
-        push('schema/empty-enum', 'Schema defines an empty "enum" array.', {
-          tool: toolName,
-          path: `${path}.enum`,
-        });
-      }
+    } else {
+      const rootSchema = tool.inputSchema;
 
       if (
-        isArrayType(node.type) &&
-        (node.items === undefined || node.items === null || typeof node.items !== 'object')
+        Array.isArray(rootSchema.oneOf) ||
+        Array.isArray(rootSchema.anyOf) ||
+        Array.isArray(rootSchema.allOf)
       ) {
-        push('schema/array-missing-items', 'Array schema must define "items".', {
-          tool: toolName,
-          path: `${path}.items`,
-        });
+        push(
+          'schema/root-combinator',
+          `Tool "${toolName}" uses top-level oneOf/anyOf/allOf, which Anthropic/OpenAI/Gemini reject.`,
+          { tool: toolName, path: 'inputSchema' },
+        );
       }
 
-      const props = isRecord(node.properties) ? node.properties : undefined;
-      if (Array.isArray(node.required)) {
-        for (const reqKey of node.required) {
-          if (typeof reqKey === 'string' && (!props || !Object.hasOwn(props, reqKey))) {
-            push(
-              'schema/required-not-in-properties',
-              `Required property "${reqKey}" is not declared in "properties".`,
-              { tool: toolName, path: `${path}.required` },
-            );
-          }
-        }
+      if (rootSchema.type !== 'object') {
+        push(
+          'schema/root-not-object',
+          `Tool "${toolName}" inputSchema root must have "type": "object" (found ${JSON.stringify(rootSchema.type ?? null)}).`,
+          { tool: toolName, path: 'inputSchema.type' },
+        );
       }
 
-      if (typeof node.description === 'string') {
-        const paramInjection = detectPromptInjection(node.description);
-        if (paramInjection) {
+      validateSchemaTree(rootSchema, 'inputSchema', toolName, INPUT_SCHEMA_RULES, push);
+    }
+
+    // Optional output schema checks (MCP 2025+ structuredContent)
+    if (tool.outputSchema !== undefined) {
+      if (!isRecord(tool.outputSchema)) {
+        push(
+          'schema/output-not-object',
+          `Tool "${toolName}" outputSchema must be an object schema with "type": "object".`,
+          { tool: toolName, path: 'outputSchema' },
+        );
+      } else {
+        if (tool.outputSchema.type !== 'object') {
           push(
-            'quality/prompt-injection-pattern',
-            `Schema description at "${path}" contains ${paramInjection}.`,
-            { tool: toolName, path: `${path}.description` },
+            'schema/output-not-object',
+            `Tool "${toolName}" outputSchema root must have "type": "object" (found ${JSON.stringify(tool.outputSchema.type ?? null)}).`,
+            { tool: toolName, path: 'outputSchema.type' },
           );
         }
-      } else if (isPropertyNode) {
-        push('quality/missing-param-description', `Parameter at "${path}" lacks a description.`, {
-          tool: toolName,
-          path: `${path}.description`,
-        });
+        validateSchemaTree(tool.outputSchema, 'outputSchema', toolName, OUTPUT_SCHEMA_RULES, push);
       }
-
-      if (props) {
-        for (const [propName, propSchema] of Object.entries(props)) {
-          walkSchema(propSchema, `${path}.properties.${propName}`, true);
-        }
-      }
-
-      if (isRecord(node.additionalProperties)) {
-        walkSchema(node.additionalProperties, `${path}.additionalProperties`, false);
-      }
-
-      if (isRecord(node.items)) {
-        walkSchema(node.items, `${path}.items`, false);
-      } else if (Array.isArray(node.items)) {
-        node.items.forEach((item, idx) => {
-          walkSchema(item, `${path}.items[${idx}]`, false);
-        });
-      }
-
-      if (Array.isArray(node.prefixItems)) {
-        node.prefixItems.forEach((item, idx) => {
-          walkSchema(item, `${path}.prefixItems[${idx}]`, false);
-        });
-      }
-
-      for (const combinator of ['oneOf', 'anyOf', 'allOf'] as const) {
-        const list = node[combinator];
-        if (Array.isArray(list)) {
-          list.forEach((sub, idx) => {
-            walkSchema(sub, `${path}.${combinator}[${idx}]`, false);
-          });
-        }
-      }
-
-      for (const defKey of ['$defs', 'definitions'] as const) {
-        const defs = node[defKey];
-        if (isRecord(defs)) {
-          for (const [defName, defSchema] of Object.entries(defs)) {
-            walkSchema(defSchema, `${path}.${defKey}.${defName}`, false);
-          }
-        }
-      }
-    };
-
-    walkSchema(rootSchema, 'inputSchema', false);
+    }
   }
 
   // Budget checks

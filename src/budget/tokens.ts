@@ -157,20 +157,25 @@ function safeStringifySchema(value: unknown): string {
   });
 }
 
+function estimateSchemaTokens(schema: unknown): number {
+  if (schema === undefined) {
+    return 0;
+  }
+  try {
+    return estimateTokens(JSON.stringify(schema));
+  } catch {
+    // Fallback for programmatic callers passing circular JS object graphs
+    return estimateTokens(safeStringifySchema(schema));
+  }
+}
+
 export function estimateToolTokens(tool: McpTool): Omit<ToolTokenUsage, 'name' | 'percentOfTotal'> {
   const nameTokens = estimateTokens(typeof tool.name === 'string' ? tool.name : '');
   const descriptionTokens = estimateTokens(
     typeof tool.description === 'string' ? tool.description : '',
   );
-  let schemaTokens = 0;
-  if (tool.inputSchema !== undefined) {
-    try {
-      schemaTokens = estimateTokens(JSON.stringify(tool.inputSchema));
-    } catch {
-      // Fallback for programmatic callers passing circular JS object graphs
-      schemaTokens = estimateTokens(safeStringifySchema(tool.inputSchema));
-    }
-  }
+  const schemaTokens =
+    estimateSchemaTokens(tool.inputSchema) + estimateSchemaTokens(tool.outputSchema);
 
   return {
     nameTokens,

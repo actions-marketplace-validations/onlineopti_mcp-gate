@@ -42,6 +42,26 @@ describe('token budget estimation', () => {
     expect(est.tokens).toBe(
       TOOL_WRAPPER_OVERHEAD_TOKENS + est.nameTokens + est.descriptionTokens + est.schemaTokens,
     );
+
+    const withOutput = estimateToolTokens({
+      name: 'query_analytics',
+      description: 'Query search impressions and clicks for a property.',
+      inputSchema: {
+        type: 'object',
+        properties: { siteUrl: { type: 'string' } },
+      },
+      outputSchema: {
+        type: 'object',
+        properties: { clicks: { type: 'number' }, impressions: { type: 'number' } },
+      },
+    });
+    expect(withOutput.schemaTokens).toBeGreaterThan(est.schemaTokens);
+    expect(withOutput.tokens).toBe(
+      TOOL_WRAPPER_OVERHEAD_TOKENS +
+        withOutput.nameTokens +
+        withOutput.descriptionTokens +
+        withOutput.schemaTokens,
+    );
   });
 
   it('sorts tools descending by token cost and computes percentages against context window', () => {

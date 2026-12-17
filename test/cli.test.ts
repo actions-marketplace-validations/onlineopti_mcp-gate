@@ -75,6 +75,17 @@ describe('CLI parser and runner', () => {
     expect(await runCli(['--version'], verCap.io)).toBe(0);
     expect(verCap.getOut().trim()).toBe(MCP_GATE_VERSION);
 
+    const rulesPrettyCap = makeMemoryIo();
+    expect(await runCli(['--list-rules'], rulesPrettyCap.io)).toBe(0);
+    expect(rulesPrettyCap.getOut()).toContain('mcp-gate built-in rules (25):');
+    expect(rulesPrettyCap.getOut()).toContain('schema/output-not-object');
+
+    const rulesJsonCap = makeMemoryIo();
+    expect(await runCli(['--list-rules', '--format', 'json'], rulesJsonCap.io)).toBe(0);
+    const rulesList = JSON.parse(rulesJsonCap.getOut()) as Array<{ id: string }>;
+    expect(rulesList).toHaveLength(25);
+    expect(rulesList.some((r) => r.id === 'schema/output-required-not-in-properties')).toBe(true);
+
     const missingCap = makeMemoryIo();
     expect(await runCli([], missingCap.io)).toBe(2);
     expect(missingCap.getErr()).toContain('Provide one target');

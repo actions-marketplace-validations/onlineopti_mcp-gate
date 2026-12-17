@@ -99,7 +99,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm ci && npm run build
 
-      - uses: onlineopti/mcp-gate@v0.1.2
+      - uses: onlineopti/mcp-gate@v0.2.0
         with:
           stdio: "node dist/server.js"
           max-tokens: "4000"
@@ -177,10 +177,11 @@ npx @onlineopti/mcp-gate --gate mcp-gate.json
 | `--fail-on <error\|warn>` | Minimum severity that triggers exit code `1` (default `error`) |
 | `--check-determinism` | Call `tools/list` twice and warn if names or order change |
 | `--rule <id=setting>` | Override rule severity: `error`, `warn`, `info`, or `off` (repeatable) |
+| `--list-rules` | Print all built-in rules (`pretty` or `json`) and exit |
 
 Exit codes: `0` pass, `1` gate violation or smoke test failure, `2` invalid CLI usage/config.
 
-## Built-in Rules (21)
+## Built-in Rules (25)
 
 | Rule ID | Category | Default | Description |
 | --- | --- | --- | --- |
@@ -198,6 +199,10 @@ Exit codes: `0` pass, `1` gate violation or smoke test failure, `2` invalid CLI 
 | `schema/required-not-in-properties` | schema | `error` | Key in `required` missing from `properties` |
 | `schema/array-missing-items` | schema | `error` | `array` schema missing `items` |
 | `schema/empty-enum` | schema | `error` | Empty `enum: []` array |
+| `schema/output-not-object` | schema | `error` | `outputSchema` root missing `"type": "object"` |
+| `schema/output-unresolved-ref` | schema | `error` | External or broken `#/...` `$ref` JSON Pointer in `outputSchema` |
+| `schema/output-required-not-in-properties` | schema | `error` | Key in `outputSchema.required` missing from `properties` |
+| `schema/output-array-missing-items` | schema | `error` | `array` schema in `outputSchema` missing `items` |
 | `quality/missing-description` | quality | `warn` | Tool missing a `description` |
 | `quality/missing-param-description` | quality | `info` | Property inside `properties` missing `description` |
 | `quality/destructive-without-annotation` | quality | `warn` | Destructive verb (`delete`, `drop`, `wipe`, etc.) lacks boolean `destructiveHint` |

@@ -9,6 +9,7 @@ import { formatJsonReport } from './reporters/json.js';
 import { formatMarkdownReport } from './reporters/markdown.js';
 import { formatPrettyReport } from './reporters/pretty.js';
 import { formatSarifReport } from './reporters/sarif.js';
+import { RULE_CATALOG } from './rules/index.js';
 import { splitCommand } from './transport/command.js';
 import type { GateOptions, NamedTarget, RuleSetting } from './types.js';
 
@@ -36,6 +37,7 @@ interface ParsedArgs {
   checkDeterminism?: boolean;
   rules: Partial<Record<string, RuleSetting>>;
   outputPath?: string;
+  listRules: boolean;
   showHelp: boolean;
   showVersion: boolean;
 }
@@ -69,6 +71,7 @@ Options:
   --fail-on <level>         Failure threshold: error (default) or warn
   --check-determinism       Query tools/list twice and warn if order/set differs
   --rule <id=setting>       Override rule severity: error, warn, info, or off (repeatable)
+  --list-rules              Print all built-in rules and exit
   --version, -v             Print version
   --help, -h                Show help
 `;
@@ -115,6 +118,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
     headers: {},
     format: 'pretty',
     rules: {},
+    listRules: false,
     showHelp: false,
     showVersion: false,
   };
@@ -129,6 +133,10 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
     }
     if (arg === '--version' || arg === '-v') {
       parsed.showVersion = true;
+      continue;
+    }
+    if (arg === '--list-rules') {
+      parsed.listRules = true;
       continue;
     }
     if (arg === '--check-determinism') {
@@ -218,6 +226,19 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
   return parsed;
 }
 
+function formatRuleCatalog(format: OutputFormat): string {
+  if (format === 'json') {
+    return `${JSON.stringify(RULE_CATALOG, null, 2)}\n`;
+  }
+  const lines = [`mcp-gate built-in rules (${RULE_CATALOG.length}):`];
+  for (const rule of RULE_CATALOG) {
+    lines.push(
+      `  [${rule.defaultSeverity.toUpperCase()}] ${rule.id} (${rule.category}) — ${rule.summary}`,
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}
+
 export async function runCli(argv: readonly string[], customIo?: Partial<CliIo>): Promise<number> {
   const io: CliIo = {
     stdout: customIo?.stdout ?? ((s) => process.stdout.write(s)),
@@ -239,6 +260,11 @@ export async function runCli(argv: readonly string[], customIo?: Partial<CliIo>)
 
   if (args.showVersion) {
     io.stdout(`${MCP_GATE_VERSION}\n`);
+    return 0;
+  }
+
+  if (args.listRules) {
+    io.stdout(formatRuleCatalog(args.format));
     return 0;
   }
 
